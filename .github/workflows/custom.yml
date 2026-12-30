@@ -66,7 +66,7 @@ on:
           - ZTE-E8820S
           - ZTE-E8820V2
           - ZTT-RX6000
-        default: K2P
+        default: XY-C1
       toolchain:
         description: "Select compilation toolchain"
         required: true
@@ -83,16 +83,17 @@ on:
         description: "1000Mhz=0x312 1100Mhz=0x362 1120Mhz=0x372 1200Mhz=0x3B2"
         type: choice
         options: [ '0x312', '0x362', '0x372', '0x3B2' ]
+        default: '0x312'
       plugins:
         description: 'Plugin JSON, e.g. {"shadowsocks":"y","xray":"n"}'
         required: true
         type: string
-        default: '{"shadowsocks":"y","v2ray":"n","xray":"y","trojan":"y","ssobfs":"y","smartdns":"y","vlmcsd":"y","ttyd":"n","iperf3":"n"}'
+        default: '{"shadowsocks":"n","v2ray":"n","xray":"n","trojan":"n","ssobfs":"n","singbox":"n","naiveproxy":"n","redsocks":"n","adbyby":"n","dnsforwarder":"n","smartdns":"n","adguardhome":"n","frpc":"n","frps":"n","transmission":"n","transmission_web_control":"n","aria":"n","aria_web_control":"n","zerotier":"y","vlmcsd":"y","ttyd":"n","iperf3":"n","wireguard":"n","sqm":"n"}'
       customization:
         description: 'Customization JSON'
         required: true
         type: string
-        default: '{"lanip":"192.168.2.1","signaccount":"admin","signpassword":"admin","wifi2gssid":"Padavan","wifi2gpsk":"1234567890","wifi5gssid":"Padavan-5G","wifi5gpsk":"1234567890"}'
+        default: '{"lanip":"192.168.1.1","signaccount":"admin","signpassword":"admin","wifi2gssid":"Padavan","wifi2gpsk":"1234567890","wifi5gssid":"Padavan-5G","wifi5gpsk":"1234567890"}'
       nanoversion:
         description: "Build Nano Version"
         type: boolean
@@ -173,11 +174,26 @@ jobs:
           bash trunk/custom/scripts/setaccount.sh "$SIGNACCOUNT" "$SIGNPASSWORD" trunk/user/shared/src/defaults.h
           bash trunk/custom/scripts/setwifi.sh "$WIFI2GSSID" "$WIFI2GPSK" "$WIFI5GSSID" "$WIFI5GPSK" trunk/user/shared/src/defaults.h
 
+          # 强制确保核心文件共享、USB、IPv6、中文等基础项开启
+          for k in "ENABLE_IPV6" "ENABLE_USB" "ENABLE_FAT" "ENABLE_EXFAT" "ENABLE_EXT2" "ENABLE_EXT3" "ENABLE_EXT4" "ENABLE_FUSE"; do
+            sed -i "/^CONFIG_FIRMWARE_${k}=/d" "$CONFIGFILE"
+            echo "CONFIG_FIRMWARE_${k}=y" >> "$CONFIGFILE"
+          done
+
+          for k in "ANTFS" "SMBD" "FTPD" "HDPARM" "HTTPS" "CURL" "IPSET" "OPENSSH" "SFTP" "OPENSSL_EC" "LANG_CN"; do
+            sed -i "/^CONFIG_FIRMWARE_INCLUDE_${k}=/d" "$CONFIGFILE"
+            echo "CONFIG_FIRMWARE_INCLUDE_${k}=y" >> "$CONFIGFILE"
+          done
+
+          # 应用前端传入的插件开关（先删除旧行再追加，避免重复冲突）
           for key in $(env | grep '^PLUGIN_' | cut -d= -f1); do
-            echo "CONFIG_FIRMWARE_INCLUDE_${key#PLUGIN_}=${!key}" >> "$CONFIGFILE"
+            k="${key#PLUGIN_}"
+            sed -i "/^CONFIG_FIRMWARE_INCLUDE_${k}=/d" "$CONFIGFILE"
+            echo "CONFIG_FIRMWARE_INCLUDE_${k}=${!key}" >> "$CONFIGFILE"
           done
 
           if [ "${{ inputs.cpufreq }}" = "true" ]; then
+            sed -i "/^CONFIG_FIRMWARE_INCLUDE_OC=/d" "$CONFIGFILE"
             echo "CONFIG_FIRMWARE_INCLUDE_OC=y" >> "$CONFIGFILE"
             echo "CONFIG_FIRMWARE_MT7621_OC=${{ inputs.mt7621_oc }}" >> "$CONFIGFILE"
           fi
